@@ -1,0 +1,60 @@
+# Requiere un archivo .env (cp .env.example .env): es la única fuente de valores.
+services:
+  api:
+    build: .
+    image: jausi-service:dev
+    # Sin container_name: así se pueden levantar varias réplicas (--scale api=N).
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Dentro de Docker la base no está en localhost sino en el servicio "postgres"
+      DB_HOST: postgres
+      DB_PORT: 5432
+      PORT: 3000 # puerto interno del contenedor; el del host se elige con PORT en .env
+    ports:
+      - '${PORT:-3000}:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # Aplica las migraciones pendientes una sola vez antes de arrancar la API.
+  migrate:
+    build: .
+    image: jausi-service:dev
+    env_file: .env
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+    command:
+      ['node', 'node_modules/typeorm/cli.js', '-d', 'dist/database/data-source.js', 'migration:run']
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: jausi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?Falta DB_NAME en .env}
+      POSTGRES_USER: ${DB_USER:?Falta DB_USER en .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

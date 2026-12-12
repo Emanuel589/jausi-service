@@ -31,6 +31,117 @@
 $ npm install
 ```
 
+## Docker
+
+Requisito: tener Docker instalado (Docker Desktop o Docker Engine).
+
+`docker-compose.yml` define tres servicios:
+
+| Servicio | Puerto | Descripción |
+|---|---|---|
+| `postgres` | 5432 | PostgreSQL 17 con la base `jausi_dev` (contenedor `jausi-postgres`) |
+| `migrate` | — | Aplica las migraciones pendientes y termina. Se ejecuta antes de `api` |
+| `api` | 3000 | El backend, construido desde el `Dockerfile` (imagen `jausi-service:dev`) |
+
+Al levantar todo, el orden es: `postgres` (espera a que esté sana) → `migrate` → `api`.
+
+### Primera vez
+
+```bash
+git clone git@github.com:Emanuel589/jausi-service.git
+cd jausi-service
+cp .env.example .env          # obligatorio: Docker y la app leen la configuración de aquí
+docker compose up -d --build  # construye la imagen, aplica migraciones y levanta todo
+```
+
+El backend queda en http://localhost:3000.
+
+### Comandos
+
+```bash
+docker compose up -d --build   # construir la imagen y levantar todo
+docker compose up -d postgres  # levantar solo la base (para desarrollar con npm run start:dev)
+docker compose logs -f api     # ver los logs del backend
+docker compose ps              # ver el estado de los contenedores
+docker compose down            # detener todo (los datos de la base se conservan)
+docker compose down -v         # detener todo y BORRAR los datos de la base
+```
+
+Después de cambiar el código, vuelve a ejecutar `docker compose up -d --build` para que el contenedor `api` use la versión nueva.
+
+### Desarrollo diario
+
+Lo más cómodo es tener solo la base en Docker y el backend con recarga automática:
+
+```bash
+docker compose up -d postgres
+npm install
+npm run migration:run
+npm run start:dev
+```
+
+`npm run start:dev` y el contenedor `api` usan el mismo puerto (3000), así que no pueden estar los dos encendidos a la vez. Si vas a usar `npm run start:dev`, levanta solo `postgres`.
+
+### Conexión a la base de datos
+
+| Host | Puerto | Base | Usuario | Contraseña |
+|---|---|---|---|---|
+| localhost | 5432 | jausi_dev | jausi | jausi |
+
+URL: `postgresql://jausi:jausi@localhost:5432/jausi_dev` (valores en `.env`).
+
+Cada desarrollador tiene su propia base de datos local, que empieza vacía. Los datos no se comparten por el repositorio; la estructura de las tablas se comparte mediante migraciones.
+
+## Configuración
+
+Toda la configuración sale de variables de entorno (`.env` en local). La lista completa, con sus valores de ejemplo, está en [.env.example](.env.example).
+
+La app valida las variables al arrancar ([src/config/env.ts](src/config/env.ts)). Si falta una obligatoria o tiene un formato incorrecto, no arranca y muestra cuáles son:
+
+```
+Invalid environment variables (check .env, see .env.example):
+  - DB_PASSWORD: Invalid input: expected string, received undefined
+```
+
+Para añadir una variable nueva: agrégala al esquema en `src/config/env.ts` y a `.env.example`, y léela con `ConfigService`.
+
+## Migraciones (TypeORM)
+
+Las tablas **no** se crean automáticamente (`synchronize: false`): cada cambio en la base es un archivo de migración en [src/database/migrations/](src/database/migrations/) que se sube al repositorio. Así todos los desarrolladores y producción tienen la misma estructura.
+
+```bash
+# Generar una migración a partir de los cambios en las entidades (*.entity.ts)
+npm run migration:generate -- src/database/migrations/CreateProducts
+
+# Crear una migración vacía para escribirla a mano
+npm run migration:create -- src/database/migrations/AddIndexToSales
+
+npm run migration:run      # aplicar las migraciones pendientes
+npm run migration:revert   # deshacer la última migración aplicada
+npm run migration:show     # ver cuáles están aplicadas y cuáles pendientes
+```
+
+Revisa el SQL de cada migración generada antes de hacer commit. Las migraciones se aplican como un paso aparte (con `npm run migration:run` o con el servicio `migrate` de Docker), nunca desde cada instancia de la API al arrancar.
+
+## Health checks
+
+| Endpoint | Para qué | Respuesta |
+|---|---|---|
+| `GET /health` | *Liveness*: el proceso está vivo. No consulta la base | `200 {"status":"ok"}` |
+| `GET /ready` | *Readiness*: puede atender peticiones. Comprueba la base de datos | `200`, o `503` si la base no responde |
+
+Docker usa `/health` para marcar el contenedor `api` como `healthy`. Al detenerse (SIGTERM), la app responde `503` en `/ready` durante 2 segundos y luego cierra las conexiones de forma ordenada.
+
+## Escalar la API
+
+El servicio `api` no tiene un nombre de contenedor fijo, así que Docker puede crear varias réplicas. Para levantarlas detrás de un balanceador de carga (nginx, Traefik…), quita el mapeo de puertos de `api` en `docker-compose.yml` y expón solo el balanceador:
+
+```bash
+docker compose up -d --scale api=3
+```
+
+Con el mapeo `3000:3000` actual solo puede haber una réplica, porque todas intentarían usar el mismo puerto del host.
+
 ## Compile and run the project
 
 ```bash

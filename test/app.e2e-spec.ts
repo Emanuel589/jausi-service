@@ -4,7 +4,8 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 
-describe('AppController (e2e)', () => {
+// Needs the database: docker compose up -d postgres
+describe('App (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeEach(async () => {
@@ -21,6 +22,18 @@ describe('AppController (e2e)', () => {
       .get('/')
       .expect(200)
       .expect('Hello World!');
+  });
+
+  it('/health (GET) answers without the database', () => {
+    return request(app.getHttpServer())
+      .get('/health')
+      .expect(200)
+      .expect({ status: 'ok' });
+  });
+
+  it('/ready (GET) reports the database as up', async () => {
+    const res = await request(app.getHttpServer()).get('/ready').expect(200);
+    expect(res.body.info.database.status).toBe('up');
   });
 
   afterEach(async () => {
