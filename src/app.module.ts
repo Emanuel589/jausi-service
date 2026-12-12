@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, ValidationPipe } from '@nestjs/common';
+import { APP_PIPE } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { createObserveModule } from '@nestjs/observe';
@@ -7,6 +8,7 @@ import { AppService } from './app.service.js';
 import { databaseOptions } from './config/database.config.js';
 import { type Env, validateEnv } from './config/env.js';
 import { HealthModule } from './health/health.module.js';
+import { TestBackModule } from './test-back/test-back.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -41,8 +43,20 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       }),
     }),
     HealthModule,
+    TestBackModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Validates every DTO (@Body, @Query) with class-validator (400 on failure).
+    {
+      provide: APP_PIPE,
+      useValue: new ValidationPipe({
+        whitelist: true, // drop properties without decorators
+        forbidNonWhitelisted: true, // ...and answer 400 when one is sent
+        transform: true, // hand the handler a DTO instance with @Transform applied
+      }),
+    },
+  ],
 })
 export class AppModule {}

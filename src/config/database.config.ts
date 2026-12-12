@@ -21,6 +21,8 @@ export function databaseOptions(env: DatabaseEnv): DataSourceOptions {
     password: env.DB_PASSWORD,
     // Tables change only through migrations: synchronize can drop columns and data.
     synchronize: false,
+    // UUID defaults with gen_random_uuid(), built into PostgreSQL 13+ (no extension needed).
+    uuidExtension: 'pgcrypto',
     migrations: [join(import.meta.dirname, '../database/migrations/*.js')],
     // Migrations are applied as a separate step (npm run migration:run, or the
     // "migrate" service in docker-compose.yml), never by every instance at boot.

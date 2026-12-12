@@ -54,7 +54,17 @@ cp .env.example .env          # obligatorio: Docker y la app leen la configuraci
 docker compose up -d --build  # construye la imagen, aplica migraciones y levanta todo
 ```
 
-El backend queda en http://localhost:3000.
+El backend de Docker queda en http://localhost:3000.
+
+### Puertos
+
+| Puerto | Qué | Variable en `.env` |
+|---|---|---|
+| 5432 | PostgreSQL (Docker) | `DB_PORT` |
+| 3000 | Backend en Docker (`docker compose up`) | `API_DOCKER_PORT` |
+| 3001 | Backend con `npm run start:dev` | `PORT` |
+
+Al usar puertos distintos, los dos backends pueden estar encendidos a la vez. Ambos usan la misma base de datos.
 
 ### Comandos
 
@@ -80,7 +90,7 @@ npm run migration:run
 npm run start:dev
 ```
 
-`npm run start:dev` y el contenedor `api` usan el mismo puerto (3000), así que no pueden estar los dos encendidos a la vez. Si vas a usar `npm run start:dev`, levanta solo `postgres`.
+El backend queda en http://localhost:3001 y se recarga solo al guardar. El contenedor `api` (puerto 3000) **no** se actualiza con tus cambios: es una imagen fija del código. Para actualizarlo, ejecuta `docker compose up -d --build`.
 
 ### Conexión a la base de datos
 
@@ -140,7 +150,7 @@ El servicio `api` no tiene un nombre de contenedor fijo, así que Docker puede c
 docker compose up -d --scale api=3
 ```
 
-Con el mapeo `3000:3000` actual solo puede haber una réplica, porque todas intentarían usar el mismo puerto del host.
+Con el mapeo de puerto actual (`API_DOCKER_PORT:3000`) solo puede haber una réplica, porque todas intentarían usar el mismo puerto del host.
 
 ## Compile and run the project
 

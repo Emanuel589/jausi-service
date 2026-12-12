@@ -10,9 +10,11 @@ services:
       # Dentro de Docker la base no está en localhost sino en el servicio "postgres"
       DB_HOST: postgres
       DB_PORT: 5432
-      PORT: 3000 # puerto interno del contenedor; el del host se elige con PORT en .env
+      PORT: 3000 # puerto interno del contenedor
     ports:
-      - '${PORT:-3000}:3000'
+      # Puerto del host para el backend en Docker (API_DOCKER_PORT en .env).
+      # Distinto de PORT, que usa npm run start:dev, para que no choquen.
+      - '${API_DOCKER_PORT:-3000}:3000'
     depends_on:
       migrate:
         condition: service_completed_successfully
